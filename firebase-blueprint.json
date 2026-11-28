@@ -1,0 +1,385 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Owner-only user profile, active train/platform memberships, privacy preferences, and blocked users.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "photoUrl": { "type": "string", "description": "Profile photo URL" },
+        "email": { "type": "string", "description": "Private user email" },
+        "preferredLanguage": { "type": "string", "description": "Preferred language ISO code" },
+        "darkTheme": { "type": "boolean", "description": "User theme preference" },
+        "activeTrainKey": { "type": "string", "description": "Active train partition key TRAIN_<trainId>_<date>" },
+        "activeTrainRunId": { "type": "string", "description": "Active train run identity TRN_<trainId>_<date>_<dir>" },
+        "activeTrainId": { "type": "string", "description": "Active train number" },
+        "activeServiceDate": { "type": "string", "description": "Active journey date YYYY-MM-DD" },
+        "activeDirectionCode": { "type": "string", "description": "Active train direction UP or DN" },
+        "activeBoardingSeq": { "type": "integer", "description": "Boarding stop sequence" },
+        "activeDestinationSeq": { "type": "integer", "description": "Destination stop sequence" },
+        "activeTrainBuckets": { "type": "array", "description": "Bounded list of 5-stop segment buckets for rule-enforced overlap queries" },
+        "activeCoach": { "type": "string", "description": "Optional coach number" },
+        "activePlatformKey": { "type": "string", "description": "Active platform partition key PF_<stationCode>_<platform>" },
+        "activeStationWideKey": { "type": "string", "description": "Active station-wide concourse key SW_<stationCode>" },
+        "activeStationCode": { "type": "string", "description": "Active checked-in station code" },
+        "activePlatformNumber": { "type": "string", "description": "Active checked-in platform number" },
+        "activePlatformExpiresAt": { "type": "string", "format": "date-time", "description": "Platform check-in expiration timestamp" },
+        "activePlatformProximityVerified": { "type": "boolean", "description": "Whether checked-in platform was GPS perimeter verified" },
+        "notificationsOptIn": { "type": "boolean", "description": "Opt-in flag for community alerts" },
+        "shareLocationProximity": { "type": "boolean", "description": "Whether optional one-shot GPS proximity check-in is enabled" },
+        "likedPostsPrivate": { "type": "boolean", "description": "Keep liked posts private (default true)" },
+        "savedPostsPrivate": { "type": "boolean", "description": "Keep saved posts private (default true)" },
+        "blockedUserIds": { "type": "array", "description": "Bounded list of blocked user UIDs" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Minimal non-PII passenger card shown on posts, replies, and likes lists.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "preferredLanguage": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "updatedAt"]
+    },
+    "JourneyCheckIn": {
+      "title": "JourneyCheckIn",
+      "description": "User's train journey check-in record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "trainId": { "type": "string" },
+        "trainRunId": { "type": "string" },
+        "trainName": { "type": "string" },
+        "serviceDate": { "type": "string" },
+        "direction": { "type": "string" },
+        "boardingStationCode": { "type": "string" },
+        "destinationStationCode": { "type": "string" },
+        "boardingSeq": { "type": "integer" },
+        "destinationSeq": { "type": "integer" },
+        "coach": { "type": "string" },
+        "pnrLast4": { "type": "string" },
+        "pnrVerified": { "type": "boolean" },
+        "proximityVerified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED", "EXPIRED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "trainId", "serviceDate", "boardingSeq", "destinationSeq", "status", "createdAt", "updatedAt"]
+    },
+    "PlatformMembership": {
+      "title": "PlatformMembership",
+      "description": "Time-bounded station platform check-in record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "stationCode": { "type": "string" },
+        "stationName": { "type": "string" },
+        "platformNumber": { "type": "string" },
+        "proximityVerified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ACTIVE", "EXPIRED"] },
+        "validFrom": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "stationCode", "platformNumber", "status", "validFrom", "expiresAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Audience-isolated voice/text/image community post or scoped repost.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "audienceScope": { "type": "string", "enum": ["TRAIN_JOURNEY", "COACH", "STATION_WIDE", "STATION_PLATFORM", "TRAIN_AT_PLATFORM"] },
+        "audiencePartitionKey": { "type": "string" },
+        "trainKey": { "type": "string" },
+        "trainRunId": { "type": "string" },
+        "platformKey": { "type": "string" },
+        "platformConfirmed": { "type": "boolean" },
+        "trainId": { "type": "string" },
+        "trainName": { "type": "string" },
+        "serviceDate": { "type": "string" },
+        "boardingSeq": { "type": "integer" },
+        "destinationSeq": { "type": "integer" },
+        "segmentBuckets": { "type": "array" },
+        "legIds": { "type": "array", "description": "Directed route-leg indices [boardingSeq until destinationSeq) for strict segment overlap" },
+        "coach": { "type": "string" },
+        "stationCode": { "type": "string" },
+        "stationName": { "type": "string" },
+        "platformNumber": { "type": "string" },
+        "category": { "type": "string" },
+        "textContent": { "type": "string" },
+        "transcript": { "type": "string" },
+        "detectedLanguage": { "type": "string" },
+        "audioBase64": { "type": "string" },
+        "audioDurationMs": { "type": "integer" },
+        "imagePayloads": { "type": "array" },
+        "mediaAssets": { "type": "array" },
+        "postVersion": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "repliesCount": { "type": "integer" },
+        "repostsCount": { "type": "integer" },
+        "shareInitiationsCount": { "type": "integer" },
+        "shareLinkOpensCount": { "type": "integer" },
+        "confirmedActiveCount": { "type": "integer" },
+        "confirmedResolvedCount": { "type": "integer" },
+        "isRepost": { "type": "boolean" },
+        "repostedFromPostId": { "type": "string" },
+        "repostedFromAuthorId": { "type": "string" },
+        "repostedFromAuthorName": { "type": "string" },
+        "repostedFromAuthorPhotoUrl": { "type": "string" },
+        "repostedFromCreatedAt": { "type": "string", "format": "date-time" },
+        "repostCommentary": { "type": "string" },
+        "mediaRefPostId": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "RESOLVED", "EXPIRED"] },
+        "moderationStatus": { "type": "string", "enum": ["APPROVED", "FLAGGED", "REMOVED"] },
+        "eventAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorId", "authorName", "audienceScope", "audiencePartitionKey",
+        "category", "status", "moderationStatus", "eventAt", "createdAt", "expiresAt", "updatedAt"
+      ]
+    },
+    "PostLike": {
+      "title": "PostLike",
+      "description": "Unique like per authenticated user and post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "userId", "displayName", "createdAt"]
+    },
+    "PostRepost": {
+      "title": "PostRepost",
+      "description": "Unique repost or quote-repost index record preventing duplicate reposts per user.",
+      "type": "object",
+      "properties": {
+        "repostId": { "type": "string" },
+        "originalPostId": { "type": "string" },
+        "userId": { "type": "string" },
+        "commentary": { "type": "string" },
+        "audiencePartitionKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["repostId", "originalPostId", "userId", "createdAt"]
+    },
+    "PostShare": {
+      "title": "PostShare",
+      "description": "Tracked share sheet initiation or share link open event.",
+      "type": "object",
+      "properties": {
+        "shareId": { "type": "string" },
+        "postId": { "type": "string" },
+        "userId": { "type": "string" },
+        "actionType": { "type": "string", "enum": ["SHARE_INITIATED", "LINK_COPIED", "SHARE_LINK_OPENED"] },
+        "audiencePartitionKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shareId", "postId", "userId", "actionType", "createdAt"]
+    },
+    "EngagementShard": {
+      "title": "EngagementShard",
+      "description": "Distributed counter shard (0..9) for high-volume likes, reposts, and share metrics.",
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer" }
+      },
+      "required": ["count"]
+    },
+    "PostReply": {
+      "title": "PostReply",
+      "description": "Text or voice reply (supports nested parentReplyId) attached to a parent post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "parentReplyId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "textContent": { "type": "string" },
+        "transcript": { "type": "string" },
+        "audioBase64": { "type": "string" },
+        "audioDurationMs": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "authorName", "createdAt"]
+    },
+    "PostConfirmation": {
+      "title": "PostConfirmation",
+      "description": "Independent passenger confirmation of whether an issue is still active or resolved.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "postId": { "type": "string" },
+        "vote": { "type": "string", "enum": ["STILL_ACTIVE", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "postId", "vote", "createdAt"]
+    },
+    "PostTranslation": {
+      "title": "PostTranslation",
+      "description": "Cached machine-generated translation keyed by postId, postVersion, targetLanguage, and providerVersion.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "postVersion": { "type": "integer" },
+        "targetLanguage": { "type": "string" },
+        "sourceLanguage": { "type": "string" },
+        "translatedText": { "type": "string" },
+        "translatedAudioRef": { "type": "string" },
+        "providerVersion": { "type": "string" },
+        "machineGenerated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "postVersion", "targetLanguage", "translatedText", "providerVersion", "machineGenerated", "createdAt"]
+    },
+    "SavedPost": {
+      "title": "SavedPost",
+      "description": "Private user bookmark for an accessible post.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "postId": { "type": "string" },
+        "audiencePartitionKey": { "type": "string" },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "postId", "savedAt"]
+    },
+    "LikedPostEntry": {
+      "title": "LikedPostEntry",
+      "description": "Private user index of liked posts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "postId": { "type": "string" },
+        "audiencePartitionKey": { "type": "string" },
+        "likedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "postId", "likedAt"]
+    },
+    "PostReport": {
+      "title": "PostReport",
+      "description": "Abuse or spam report submitted by a user.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "postId": { "type": "string" },
+        "reason": { "type": "string" },
+        "reviewStatus": { "type": "string", "enum": ["PENDING", "REVIEWED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "postId", "reason", "reviewStatus", "createdAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Privacy-safe notification metadata for opted-in users.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "actorId": { "type": "string" },
+        "postId": { "type": "string" },
+        "audiencePartitionKey": { "type": "string" },
+        "eventType": { "type": "string" },
+        "summaryTitle": { "type": "string" },
+        "read": { "type": "boolean" },
+        "readAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "postId", "eventType", "summaryTitle", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserAccount",
+      "description": "Owner-only user profile and active journey/platform membership state."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": "PublicProfile",
+      "description": "Non-PII display name, avatar, and language for post cards and likers lists."
+    },
+    "/journeys/{journeyId}": {
+      "schema": "JourneyCheckIn",
+      "description": "User train journey check-ins."
+    },
+    "/platformMemberships/{membershipId}": {
+      "schema": "PlatformMembership",
+      "description": "User station platform check-ins."
+    },
+    "/posts/{postId}": {
+      "schema": "CommunityPost",
+      "description": "Audience-isolated community posts and scoped reposts."
+    },
+    "/posts/{postId}/likes/{userId}": {
+      "schema": "PostLike",
+      "description": "Unique like record per user and post."
+    },
+    "/posts/{postId}/likeShards/{shardId}": {
+      "schema": "EngagementShard",
+      "description": "Distributed counter shard (0..9) for post likes."
+    },
+    "/posts/{postId}/reposts/{userId}": {
+      "schema": "PostRepost",
+      "description": "Unique repost record per user and original post."
+    },
+    "/posts/{postId}/repostShards/{shardId}": {
+      "schema": "EngagementShard",
+      "description": "Distributed counter shard (0..9) for post reposts."
+    },
+    "/posts/{postId}/shares/{shareId}": {
+      "schema": "PostShare",
+      "description": "Tracked share initiation and share-link open events."
+    },
+    "/posts/{postId}/shareShards/{shardId}": {
+      "schema": "EngagementShard",
+      "description": "Distributed counter shard (0..9) for post shares."
+    },
+    "/posts/{postId}/replies/{replyId}": {
+      "schema": "PostReply",
+      "description": "Text and voice replies (with optional parentReplyId) on a post."
+    },
+    "/posts/{postId}/reactions/{userId}": {
+      "schema": "PostLike",
+      "description": "Legacy reaction mirror."
+    },
+    "/posts/{postId}/confirmations/{userId}": {
+      "schema": "PostConfirmation",
+      "description": "Independent passenger status confirmation."
+    },
+    "/posts/{postId}/translations/{translationKey}": {
+      "schema": "PostTranslation",
+      "description": "Cached machine-generated post translation keyed by version, language, and provider."
+    },
+    "/users/{userId}/savedPosts/{postId}": {
+      "schema": "SavedPost",
+      "description": "User's private saved posts."
+    },
+    "/users/{userId}/likedPosts/{postId}": {
+      "schema": "LikedPostEntry",
+      "description": "User's private liked posts index."
+    },
+    "/reports/{reportId}": {
+      "schema": "PostReport",
+      "description": "Moderation and abuse reports."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": "UserNotification",
+      "description": "User's privacy-safe notification feed."
+    }
+  }
+}

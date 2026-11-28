@@ -1,0 +1,11 @@
+/yatrivoice.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="YatriVoice-v1.0.apk"
+  X-Content-Type-Options: nosniff
+  Cache-Control: public, max-age=3600
+
+/*.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="YatriVoice-v1.0.apk"
+  X-Content-Type-Options: nosniff
+  Cache-Control: public, max-age=3600

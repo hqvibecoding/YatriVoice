@@ -1,0 +1,81 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "posts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "audienceScope", "order": "ASCENDING" },
+        { "fieldPath": "audiencePartitionKey", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "posts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "audienceScope", "order": "ASCENDING" },
+        { "fieldPath": "audiencePartitionKey", "order": "ASCENDING" },
+        { "fieldPath": "legIds", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "posts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "audienceScope", "order": "ASCENDING" },
+        { "fieldPath": "audiencePartitionKey", "order": "ASCENDING" },
+        { "fieldPath": "coach", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "posts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "audienceScope", "order": "ASCENDING" },
+        { "fieldPath": "audiencePartitionKey", "order": "ASCENDING" },
+        { "fieldPath": "coach", "order": "ASCENDING" },
+        { "fieldPath": "legIds", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "posts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "audienceScope", "order": "ASCENDING" },
+        { "fieldPath": "trainRunId", "order": "ASCENDING" },
+        { "fieldPath": "platformConfirmed", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "posts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "audienceScope", "order": "ASCENDING" },
+        { "fieldPath": "platformKey", "order": "ASCENDING" },
+        { "fieldPath": "platformConfirmed", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "posts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "authorId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "journeys",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

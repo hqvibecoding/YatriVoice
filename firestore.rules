@@ -1,0 +1,751 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userAccountRef() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function hasUserAccount() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function hasNoGpsFields(data) {
+      return !('latitude' in data) &&
+             !('longitude' in data) &&
+             !('lat' in data) &&
+             !('lng' in data) &&
+             !('gpsCoordinates' in data);
+    }
+
+    function hasNoMemberUidList(data) {
+      return !('memberUids' in data) &&
+             !('allowedUids' in data) &&
+             !('recipientUids' in data) &&
+             !('likerUids' in data);
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserAccount(data) {
+      return hasNoGpsFields(data) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 16 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 200000)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('darkTheme' in data) || data.darkTheme is bool) &&
+             (!('likedPostsPrivate' in data) || data.likedPostsPrivate is bool) &&
+             (!('savedPostsPrivate' in data) || data.savedPostsPrivate is bool) &&
+             (!('activeTrainKey' in data) || (data.activeTrainKey is string && data.activeTrainKey.size() <= 100)) &&
+             (!('activeTrainRunId' in data) || (data.activeTrainRunId is string && data.activeTrainRunId.size() <= 100)) &&
+             (!('activeTrainId' in data) || (data.activeTrainId is string && data.activeTrainId.size() <= 20)) &&
+             (!('activeServiceDate' in data) || (data.activeServiceDate is string && data.activeServiceDate.size() <= 20)) &&
+             (!('activeDirectionCode' in data) || data.activeDirectionCode in ['UP', 'DN']) &&
+             (!('activeBoardingSeq' in data) || data.activeBoardingSeq is int) &&
+             (!('activeDestinationSeq' in data) || data.activeDestinationSeq is int) &&
+             (!('activeTrainBuckets' in data) || (data.activeTrainBuckets is list && data.activeTrainBuckets.size() <= 30 && (data.activeTrainBuckets.size() == 0 || data.activeTrainBuckets[0] is int))) &&
+             (!('activeCoach' in data) || (data.activeCoach is string && data.activeCoach.size() <= 16)) &&
+             (!('activePlatformKey' in data) || (data.activePlatformKey is string && data.activePlatformKey.size() <= 100)) &&
+             (!('activeStationWideKey' in data) || (data.activeStationWideKey is string && data.activeStationWideKey.size() <= 100)) &&
+             (!('activeStationCode' in data) || (data.activeStationCode is string && data.activeStationCode.size() <= 16)) &&
+             (!('activePlatformNumber' in data) || (data.activePlatformNumber is string && data.activePlatformNumber.size() <= 16)) &&
+             (!('activePlatformExpiresAt' in data) || data.activePlatformExpiresAt is timestamp) &&
+             (!('activePlatformProximityVerified' in data) || data.activePlatformProximityVerified is bool) &&
+             (
+               !('activeTrainKey' in data) ||
+               data.activeTrainKey == '' ||
+               (
+                 'activeTrainId' in data && 'activeServiceDate' in data &&
+                 'activeBoardingSeq' in data && 'activeDestinationSeq' in data &&
+                 data.activeTrainKey == ('TRAIN_' + data.activeTrainId + '_' + data.activeServiceDate) &&
+                 data.activeBoardingSeq >= 1 && data.activeDestinationSeq > data.activeBoardingSeq
+               )
+             ) &&
+             (
+               !('activePlatformKey' in data) ||
+               data.activePlatformKey == '' ||
+               (
+                 'activeStationCode' in data && 'activePlatformNumber' in data && 'activePlatformExpiresAt' in data &&
+                 data.activePlatformKey == ('PF_' + data.activeStationCode + '_' + data.activePlatformNumber) &&
+                 data.activePlatformExpiresAt <= request.time + duration.value(6, 'h')
+               )
+             ) &&
+             (
+               !('activeStationWideKey' in data) ||
+               data.activeStationWideKey == '' ||
+               (
+                 'activeStationCode' in data &&
+                 data.activeStationWideKey == ('SW_' + data.activeStationCode)
+               )
+             ) &&
+             (!('notificationsOptIn' in data) || data.notificationsOptIn is bool) &&
+             (!('shareLocationProximity' in data) || data.shareLocationProximity is bool) &&
+             (!('blockedUserIds' in data) || (data.blockedUserIds is list && data.blockedUserIds.size() <= 200 && (data.blockedUserIds.size() == 0 || data.blockedUserIds[0] is string))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPublicProfile(data) {
+      return hasNoGpsFields(data) &&
+             !('email' in data) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 16 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 200000)) &&
+             (!('savedPostsPrivate' in data) || data.savedPostsPrivate is bool) &&
+             (!('publicSavedPostIds' in data) || (data.publicSavedPostIds is list && data.publicSavedPostIds.size() <= 30 && (data.publicSavedPostIds.size() == 0 || data.publicSavedPostIds[0] is string))) &&
+             (!('visitedDestinations' in data) || (data.visitedDestinations is list && data.visitedDestinations.size() <= 40 && (data.visitedDestinations.size() == 0 || data.visitedDestinations[0] is string))) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidJourney(data) {
+      return hasNoGpsFields(data) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.trainId is string && data.trainId.size() >= 1 && data.trainId.size() <= 20 &&
+             (!('trainRunId' in data) || (data.trainRunId is string && data.trainRunId.size() <= 100)) &&
+             (!('trainName' in data) || (data.trainName is string && data.trainName.size() <= 120)) &&
+             data.serviceDate is string && data.serviceDate.size() >= 8 && data.serviceDate.size() <= 20 &&
+             (!('direction' in data) || (data.direction is string && data.direction.size() <= 40)) &&
+             (!('boardingStationCode' in data) || (data.boardingStationCode is string && data.boardingStationCode.size() <= 16)) &&
+             (!('destinationStationCode' in data) || (data.destinationStationCode is string && data.destinationStationCode.size() <= 16)) &&
+             data.boardingSeq is int && data.boardingSeq >= 1 &&
+             data.destinationSeq is int && data.destinationSeq >= data.boardingSeq &&
+             (!('coach' in data) || (data.coach is string && data.coach.size() <= 16)) &&
+             (!('pnrLast4' in data) || (data.pnrLast4 is string && data.pnrLast4.size() <= 10)) &&
+             (!('pnrVerified' in data) || data.pnrVerified is bool) &&
+             (!('proximityVerified' in data) || data.proximityVerified is bool) &&
+             data.status in ['ACTIVE', 'COMPLETED', 'EXPIRED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPlatformMembership(data) {
+      return hasNoGpsFields(data) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.stationCode is string && data.stationCode.size() >= 1 && data.stationCode.size() <= 16 &&
+             (!('stationName' in data) || (data.stationName is string && data.stationName.size() <= 120)) &&
+             data.platformNumber is string && data.platformNumber.size() >= 1 && data.platformNumber.size() <= 16 &&
+             (!('proximityVerified' in data) || data.proximityVerified is bool) &&
+             data.status in ['ACTIVE', 'EXPIRED'] &&
+             data.validFrom is timestamp && data.validFrom <= request.time &&
+             data.expiresAt is timestamp && data.expiresAt <= request.time + duration.value(6, 'h');
+    }
+
+    function isValidPostPartition(data) {
+      return (
+        (
+          data.audienceScope in ['TRAIN_JOURNEY', 'COACH'] &&
+          data.keys().hasAll(['trainId', 'serviceDate', 'boardingSeq', 'destinationSeq']) &&
+          data.trainId is string && data.trainId.size() >= 1 &&
+          data.serviceDate is string && data.serviceDate.size() >= 8 &&
+          data.boardingSeq is int && data.boardingSeq >= 1 &&
+          data.destinationSeq is int && data.destinationSeq > data.boardingSeq &&
+          (!('legIds' in data) || (data.legIds is list && data.legIds.size() >= 1 && data.legIds.size() <= 200 && data.legIds[0] is int)) &&
+          data.audiencePartitionKey == ('TRAIN_' + data.trainId + '_' + data.serviceDate) &&
+          (data.audienceScope != 'COACH' || (data.get('coach', '') is string && data.get('coach', '').size() >= 1))
+        ) ||
+        (
+          data.audienceScope == 'STATION_WIDE' &&
+          data.keys().hasAll(['stationCode']) &&
+          data.stationCode is string && data.stationCode.size() >= 1 &&
+          data.audiencePartitionKey == ('SW_' + data.stationCode)
+        ) ||
+        (
+          data.audienceScope == 'STATION_PLATFORM' &&
+          data.keys().hasAll(['stationCode', 'platformNumber']) &&
+          data.stationCode is string && data.stationCode.size() >= 1 &&
+          data.platformNumber is string && data.platformNumber.size() >= 1 &&
+          data.audiencePartitionKey == ('PF_' + data.stationCode + '_' + data.platformNumber)
+        ) ||
+        (
+          data.audienceScope == 'TRAIN_AT_PLATFORM' &&
+          data.keys().hasAll(['trainId', 'trainRunId', 'trainKey', 'serviceDate', 'stationCode', 'platformNumber', 'platformKey', 'platformConfirmed', 'boardingSeq', 'destinationSeq']) &&
+          data.platformConfirmed is bool &&
+          data.boardingSeq is int && data.boardingSeq >= 1 &&
+          data.destinationSeq is int && data.destinationSeq >= data.boardingSeq &&
+          data.trainKey == ('TRAIN_' + data.trainId + '_' + data.serviceDate) &&
+          data.platformKey == ('PF_' + data.stationCode + '_' + data.platformNumber) &&
+          data.audiencePartitionKey == ('TAP_' + data.trainRunId + '_' + data.platformKey)
+        )
+      );
+    }
+
+    function isValidPost(data) {
+      return hasNoGpsFields(data) &&
+             hasNoMemberUidList(data) &&
+             data.keys().hasAll(['authorId', 'authorName', 'audienceScope', 'audiencePartitionKey', 'category', 'status', 'moderationStatus', 'eventAt', 'createdAt', 'expiresAt', 'updatedAt']) &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             (!('authorPhotoUrl' in data) || (data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 200000)) &&
+             data.audienceScope in ['TRAIN_JOURNEY', 'COACH', 'STATION_WIDE', 'STATION_PLATFORM', 'TRAIN_AT_PLATFORM'] &&
+             data.audiencePartitionKey is string && data.audiencePartitionKey.size() >= 3 && data.audiencePartitionKey.size() <= 140 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 64 &&
+             data.get('textContent', '') is string && data.get('textContent', '').size() <= 50000 &&
+             data.get('transcript', '') is string && data.get('transcript', '').size() <= 4000 &&
+             data.get('repostCommentary', '') is string && data.get('repostCommentary', '').size() <= 1000 &&
+             data.get('audioBase64', '') is string && data.get('audioBase64', '').size() <= 400000 &&
+             data.get('imagePayloads', []) is list && data.get('imagePayloads', []).size() <= 3 &&
+             data.get('mediaAssets', []) is list && data.get('mediaAssets', []).size() <= 4 &&
+             data.get('postVersion', 1) is int && data.get('postVersion', 1) >= 1 &&
+             data.status in ['ACTIVE', 'RESOLVED', 'EXPIRED'] &&
+             data.moderationStatus in ['APPROVED', 'FLAGGED', 'REMOVED'] &&
+             data.eventAt is timestamp &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.expiresAt is timestamp &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             isValidPostPartition(data);
+    }
+
+    function isValidRepostCreationWithOrig(data, orig) {
+      let parentId = data.get('repostedFromPostId', '');
+      return data.get('audioBase64', '') == '' &&
+             data.get('imagePayloads', []).size() == 0 &&
+             data.get('mediaRefPostId', parentId) == parentId &&
+             (orig.audienceScope != 'TRAIN_AT_PLATFORM' || (orig.get('platformConfirmed', false) == true && orig.expiresAt > request.time)) &&
+             data.audienceScope == orig.audienceScope &&
+             data.audiencePartitionKey == orig.audiencePartitionKey &&
+             data.get('trainKey', '') == orig.get('trainKey', '') &&
+             data.get('trainRunId', '') == orig.get('trainRunId', '') &&
+             data.get('platformKey', '') == orig.get('platformKey', '') &&
+             data.get('coach', '') == orig.get('coach', '') &&
+             data.get('boardingSeq', 0) == orig.get('boardingSeq', 0) &&
+             data.get('destinationSeq', 0) == orig.get('destinationSeq', 0);
+    }
+
+    // Strict zero-expansion enforcement: reposts must reference original media and preserve exact audience scope & partition
+    function isValidRepostCreation(data) {
+      let parentId = data.get('repostedFromPostId', '');
+      return isValidId(parentId) &&
+             exists(/databases/$(database)/documents/posts/$(parentId)) &&
+             isValidRepostCreationWithOrig(data, get(/databases/$(database)/documents/posts/$(parentId)).data);
+    }
+
+    function canAccessPostWithUser(postData, u) {
+      return (
+        (
+          postData.audienceScope == 'TRAIN_JOURNEY' &&
+          u.get('activeTrainKey', '') == postData.audiencePartitionKey &&
+          u.get('activeDestinationSeq', 0) > u.get('activeBoardingSeq', 1) &&
+          postData.get('destinationSeq', 0) > postData.get('boardingSeq', 0) &&
+          postData.get('boardingSeq', 0) < u.get('activeDestinationSeq', 0) &&
+          u.get('activeBoardingSeq', 1) < postData.get('destinationSeq', 0)
+        ) ||
+        (
+          postData.audienceScope == 'COACH' &&
+          u.get('activeTrainKey', '') == postData.audiencePartitionKey &&
+          u.get('activeCoach', '') == postData.get('coach', '__NONE__') &&
+          u.get('activeDestinationSeq', 0) > u.get('activeBoardingSeq', 1) &&
+          postData.get('destinationSeq', 0) > postData.get('boardingSeq', 0) &&
+          postData.get('boardingSeq', 0) < u.get('activeDestinationSeq', 0) &&
+          u.get('activeBoardingSeq', 1) < postData.get('destinationSeq', 0)
+        ) ||
+        (
+          postData.audienceScope == 'STATION_WIDE' &&
+          (
+            u.get('activeStationWideKey', '') == postData.audiencePartitionKey ||
+            (
+              u.get('activePlatformKey', '') != '' &&
+              'activePlatformExpiresAt' in u && u.activePlatformExpiresAt > request.time &&
+              ('SW_' + u.get('activeStationCode', '')) == postData.audiencePartitionKey
+            )
+          )
+        ) ||
+        (
+          postData.audienceScope == 'STATION_PLATFORM' &&
+          u.get('activePlatformKey', '') == postData.audiencePartitionKey &&
+          'activePlatformExpiresAt' in u && u.activePlatformExpiresAt > request.time
+        ) ||
+        (
+          postData.audienceScope == 'TRAIN_AT_PLATFORM' &&
+          postData.get('platformConfirmed', false) == true &&
+          postData.expiresAt > request.time &&
+          (
+            (
+              u.get('activeTrainRunId', '') == postData.get('trainRunId', '__NONE__') &&
+              u.get('activeTrainKey', '') == postData.get('trainKey', '__NONE__') &&
+              postData.get('boardingSeq', 0) <= u.get('activeDestinationSeq', 0) &&
+              postData.get('destinationSeq', 0) >= u.get('activeBoardingSeq', 1)
+            ) ||
+            (
+              u.get('activePlatformKey', '') == postData.get('platformKey', '__NONE__') &&
+              'activePlatformExpiresAt' in u && u.activePlatformExpiresAt > request.time
+            )
+          )
+        )
+      );
+    }
+
+    function canAccessPost(postData) {
+      return hasUserAccount() && canAccessPostWithUser(postData, userAccountRef().data);
+    }
+
+    // Uses direct field accesses so Firestore's static query validator matches client .whereEqualTo(...) clauses
+    function canListPostWithUser(postData, u) {
+      return (
+        (
+          postData.audienceScope == 'TRAIN_JOURNEY' &&
+          u.get('activeTrainKey', '') == postData.audiencePartitionKey &&
+          u.get('activeDestinationSeq', 0) > u.get('activeBoardingSeq', 1)
+        ) ||
+        (
+          postData.audienceScope == 'COACH' &&
+          u.get('activeTrainKey', '') == postData.audiencePartitionKey &&
+          u.get('activeCoach', '') == postData.coach &&
+          u.get('activeDestinationSeq', 0) > u.get('activeBoardingSeq', 1)
+        ) ||
+        (
+          postData.audienceScope == 'STATION_WIDE' &&
+          (
+            u.get('activeStationWideKey', '') == postData.audiencePartitionKey ||
+            (
+              u.get('activePlatformKey', '') != '' &&
+              'activePlatformExpiresAt' in u && u.activePlatformExpiresAt > request.time &&
+              ('SW_' + u.get('activeStationCode', '')) == postData.audiencePartitionKey
+            )
+          )
+        ) ||
+        (
+          postData.audienceScope == 'STATION_PLATFORM' &&
+          u.get('activePlatformKey', '') == postData.audiencePartitionKey &&
+          'activePlatformExpiresAt' in u && u.activePlatformExpiresAt > request.time
+        ) ||
+        (
+          postData.audienceScope == 'TRAIN_AT_PLATFORM' &&
+          postData.platformConfirmed == true &&
+          (
+            u.get('activeTrainRunId', '') == postData.trainRunId ||
+            (
+              u.get('activePlatformKey', '') == postData.platformKey &&
+              'activePlatformExpiresAt' in u && u.activePlatformExpiresAt > request.time
+            )
+          )
+        )
+      );
+    }
+
+    function canListPost(postData) {
+      return hasUserAccount() && canListPostWithUser(postData, userAccountRef().data);
+    }
+
+    function canPublishToAudienceWithUser(postData, u) {
+      return postData.authorId == request.auth.uid && (
+        (
+          postData.audienceScope == 'TRAIN_JOURNEY' &&
+          u.get('activeTrainKey', '') == postData.audiencePartitionKey &&
+          u.get('activeDestinationSeq', 0) > u.get('activeBoardingSeq', 1) &&
+          postData.boardingSeq < u.get('activeDestinationSeq', 0) &&
+          u.get('activeBoardingSeq', 1) < postData.destinationSeq
+        ) ||
+        (
+          postData.audienceScope == 'COACH' &&
+          u.get('activeTrainKey', '') == postData.audiencePartitionKey &&
+          u.get('activeCoach', '') == postData.get('coach', '__NONE__') &&
+          u.get('activeDestinationSeq', 0) > u.get('activeBoardingSeq', 1) &&
+          postData.boardingSeq < u.get('activeDestinationSeq', 0) &&
+          u.get('activeBoardingSeq', 1) < postData.destinationSeq
+        ) ||
+        (
+          postData.audienceScope == 'STATION_WIDE' &&
+          (
+            u.get('activeStationWideKey', '') == postData.audiencePartitionKey ||
+            (
+              u.get('activePlatformKey', '') != '' &&
+              'activePlatformExpiresAt' in u && u.activePlatformExpiresAt > request.time &&
+              ('SW_' + u.get('activeStationCode', '')) == postData.audiencePartitionKey
+            )
+          )
+        ) ||
+        (
+          postData.audienceScope == 'STATION_PLATFORM' &&
+          u.get('activePlatformKey', '') == postData.audiencePartitionKey &&
+          'activePlatformExpiresAt' in u && u.activePlatformExpiresAt > request.time
+        ) ||
+        (
+          postData.audienceScope == 'TRAIN_AT_PLATFORM' &&
+          postData.get('platformConfirmed', false) == true &&
+          postData.expiresAt > request.time &&
+          (
+            (
+              u.get('activeTrainRunId', '') == postData.trainRunId &&
+              u.get('activeTrainKey', '') == postData.trainKey &&
+              postData.boardingSeq <= u.get('activeDestinationSeq', 0) &&
+              postData.destinationSeq >= u.get('activeBoardingSeq', 1)
+            ) ||
+            (
+              u.get('activePlatformKey', '') == postData.platformKey &&
+              'activePlatformExpiresAt' in u && u.activePlatformExpiresAt > request.time
+            )
+          )
+        )
+      );
+    }
+
+    function canPublishToAudience(postData) {
+      return hasUserAccount() && canPublishToAudienceWithUser(postData, userAccountRef().data);
+    }
+
+    function canAccessParentPostData(postData) {
+      return postData.authorId == request.auth.uid || canAccessPost(postData);
+    }
+
+    function canAccessParentPost(postId) {
+      return exists(/databases/$(database)/documents/posts/$(postId)) &&
+             canAccessParentPostData(get(/databases/$(database)/documents/posts/$(postId)).data);
+    }
+
+    function isValidReply(data, postId) {
+      return hasNoGpsFields(data) &&
+             data.postId is string && data.postId == postId &&
+             data.authorId is string && data.authorId == request.auth.uid &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             (!('parentReplyId' in data) || (data.parentReplyId is string && data.parentReplyId.size() <= 128)) &&
+             (!('authorPhotoUrl' in data) || (data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 200000)) &&
+             (!('textContent' in data) || (data.textContent is string && data.textContent.size() <= 4000)) &&
+             (!('transcript' in data) || (data.transcript is string && data.transcript.size() <= 2000)) &&
+             (!('audioBase64' in data) || (data.audioBase64 is string && data.audioBase64.size() <= 300000)) &&
+             (!('audioDurationMs' in data) || (data.audioDurationMs is int && data.audioDurationMs >= 0 && data.audioDurationMs <= 60000)) &&
+             (!('imagePayloads' in data) || (data.imagePayloads is list && data.imagePayloads.size() <= 3)) &&
+             (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidTranslation(data, postId) {
+      return data.postId is string && data.postId == postId &&
+             data.get('postVersion', 1) is int && data.get('postVersion', 1) >= 1 &&
+             data.targetLanguage is string && data.targetLanguage.size() >= 2 && data.targetLanguage.size() <= 16 &&
+             (!('sourceLanguage' in data) || (data.sourceLanguage is string && data.sourceLanguage.size() <= 64)) &&
+             data.translatedText is string && data.translatedText.size() >= 1 && data.translatedText.size() <= 5000 &&
+             (!('translatedAudioRef' in data) || (data.translatedAudioRef is string && data.translatedAudioRef.size() <= 256)) &&
+             data.get('providerVersion', 'gemini-3.8-flash-v1') is string &&
+             data.machineGenerated is bool && data.machineGenerated == true &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCounterShardUpdate(postId, shardId) {
+      return isSignedIn() && isValidId(postId) && shardId.matches('^[0-9]$') &&
+             canAccessParentPost(postId) &&
+             incoming().keys().hasOnly(['count']) &&
+             incoming().count is int && incoming().count >= 0;
+    }
+
+    // --- Collection Rules ---
+
+    // Private owner-only user document (contains active membership + privacy/PII)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                       isValidUserAccount(incoming());
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserAccount(incoming());
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /savedPosts/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId) && canAccessParentPost(postId);
+        allow list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(postId) &&
+                                 incoming().userId == userId &&
+                                 incoming().postId == postId &&
+                                 incoming().savedAt is timestamp && incoming().savedAt <= request.time &&
+                                 canAccessParentPost(postId);
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+
+      match /likedPosts/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(postId) &&
+                                 incoming().userId == userId &&
+                                 incoming().postId == postId &&
+                                 incoming().likedAt is timestamp && incoming().likedAt <= request.time &&
+                                 canAccessParentPost(postId);
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(notificationId) &&
+                         incoming().recipientId == userId &&
+                         incoming().postId is string && isValidId(incoming().postId) &&
+                         canAccessParentPost(incoming().postId) &&
+                         incoming().eventType is string && incoming().eventType.size() <= 40 &&
+                         incoming().summaryTitle is string && incoming().summaryTitle.size() <= 140 &&
+                         incoming().read is bool &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+        allow update: if isOwner(userId) && isValidId(notificationId) &&
+                         incoming().recipientId == existing().recipientId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'readAt']) &&
+                         incoming().read is bool;
+        allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+    }
+
+    // Minimal non-PII public profile cards (no blanket list!)
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if false;
+      allow create, update: if isOwner(userId) && isValidId(userId) &&
+                               incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'preferredLanguage', 'savedPostsPrivate', 'publicSavedPostIds', 'visitedDestinations', 'updatedAt']) &&
+                               isValidPublicProfile(incoming());
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // User journey history (strictly owner-scoped, immutable train identity on update)
+    match /journeys/{journeyId} {
+      allow get: if isSignedIn() && isValidId(journeyId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(journeyId) &&
+                       incoming().keys().hasAll(['userId', 'trainId', 'serviceDate', 'boardingSeq', 'destinationSeq', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidJourney(incoming());
+      allow update: if isSignedIn() && isValidId(journeyId) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().trainId == existing().trainId &&
+                       incoming().serviceDate == existing().serviceDate &&
+                       incoming().boardingSeq == existing().boardingSeq &&
+                       incoming().destinationSeq == existing().destinationSeq &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidJourney(incoming());
+      allow delete: if isSignedIn() && isValidId(journeyId) && existing().userId == request.auth.uid;
+    }
+
+    // User platform membership history (strictly owner-scoped, immutable station/platform/expiry on update)
+    match /platformMemberships/{membershipId} {
+      allow get: if isSignedIn() && isValidId(membershipId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(membershipId) &&
+                       incoming().keys().hasAll(['userId', 'stationCode', 'platformNumber', 'status', 'validFrom', 'expiresAt']) &&
+                       isValidPlatformMembership(incoming());
+      allow update: if isSignedIn() && isValidId(membershipId) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().stationCode == existing().stationCode &&
+                       incoming().platformNumber == existing().platformNumber &&
+                       incoming().validFrom == existing().validFrom &&
+                       incoming().expiresAt == existing().expiresAt &&
+                       isValidPlatformMembership(incoming());
+      allow delete: if isSignedIn() && isValidId(membershipId) && existing().userId == request.auth.uid;
+    }
+
+    // Audience-isolated community posts and scoped reposts
+    match /posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) &&
+                    (existing().authorId == request.auth.uid || canAccessPost(existing()));
+
+      allow list: if isSignedIn() &&
+                     (resource.data.authorId == request.auth.uid || canListPost(resource.data));
+
+      allow create: if isSignedIn() && isValidId(postId) &&
+                       isValidPost(incoming()) &&
+                       canPublishToAudience(incoming()) &&
+                       (!incoming().get('isRepost', false) || isValidRepostCreation(incoming()));
+
+      allow update: if isSignedIn() && isValidId(postId) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().status in ['ACTIVE', 'RESOLVED', 'EXPIRED'] && (
+        // Author updates own post text/transcript/status/version without altering audience or identity
+        (
+          existing().authorId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['textContent', 'transcript', 'postVersion', 'status', 'moderationStatus', 'updatedAt']) &&
+          incoming().moderationStatus in ['APPROVED', 'FLAGGED', 'REMOVED'] &&
+          incoming().get('textContent', '') is string && incoming().get('textContent', '').size() <= 50000 &&
+          incoming().get('transcript', '') is string && incoming().get('transcript', '').size() <= 4000
+        ) ||
+        // Eligible community peer updates aggregated engagement counters (cannot alter expiresAt or audience)
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'repliesCount', 'repostsCount', 'shareInitiationsCount', 'shareLinkOpensCount', 'confirmedActiveCount', 'confirmedResolvedCount', 'status', 'updatedAt']) &&
+          incoming().get('likesCount', 0) is int && incoming().get('likesCount', 0) >= 0 &&
+          incoming().get('repliesCount', 0) is int && incoming().get('repliesCount', 0) >= 0 &&
+          incoming().get('repostsCount', 0) is int && incoming().get('repostsCount', 0) >= 0 &&
+          incoming().get('shareInitiationsCount', 0) is int && incoming().get('shareInitiationsCount', 0) >= 0 &&
+          incoming().get('shareLinkOpensCount', 0) is int && incoming().get('shareLinkOpensCount', 0) >= 0 &&
+          canAccessPost(existing())
+        )
+      );
+
+      allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
+
+      // Unique per-(postId, userId) likes collection for paginated likers list
+      match /likes/{userId} {
+        allow get, list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create: if isOwner(userId) && isValidId(postId) &&
+                         hasNoGpsFields(incoming()) &&
+                         canAccessParentPost(postId) &&
+                         incoming().userId == userId &&
+                         incoming().postId == postId &&
+                         incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 80 &&
+                         (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 200000)) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(postId) && canAccessParentPost(postId);
+      }
+
+      // Distributed counter shards (0..9) for high-traffic likes, reposts, and share metrics
+      match /likeShards/{shardId} {
+        allow get, list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create: if isValidCounterShardUpdate(postId, shardId) && incoming().count <= 1;
+        allow update: if isValidCounterShardUpdate(postId, shardId) &&
+                         (incoming().count == existing().count + 1 ||
+                          incoming().count == existing().count - 1 ||
+                          (existing().count == 0 && incoming().count == 0));
+      }
+
+      match /repostShards/{shardId} {
+        allow get, list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create: if isValidCounterShardUpdate(postId, shardId) && incoming().count <= 1;
+        allow update: if isValidCounterShardUpdate(postId, shardId) &&
+                         (incoming().count == existing().count + 1 ||
+                          incoming().count == existing().count - 1 ||
+                          (existing().count == 0 && incoming().count == 0));
+      }
+
+      match /shareShards/{shardId} {
+        allow get, list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create: if isSignedIn() && isValidId(postId) && shardId.matches('^[0-9]$') &&
+                         canAccessParentPost(postId) &&
+                         incoming().keys().hasOnly(['initiations', 'copies', 'linkOpens']) &&
+                         incoming().get('initiations', 0) is int && incoming().get('initiations', 0) >= 0 && incoming().get('initiations', 0) <= 1 &&
+                         incoming().get('copies', 0) is int && incoming().get('copies', 0) >= 0 && incoming().get('copies', 0) <= 1 &&
+                         incoming().get('linkOpens', 0) is int && incoming().get('linkOpens', 0) >= 0 && incoming().get('linkOpens', 0) <= 1;
+        allow update: if isSignedIn() && isValidId(postId) && shardId.matches('^[0-9]$') &&
+                         canAccessParentPost(postId) &&
+                         incoming().keys().hasOnly(['initiations', 'copies', 'linkOpens']) &&
+                         incoming().get('initiations', 0) >= existing().get('initiations', 0) &&
+                         incoming().get('initiations', 0) <= existing().get('initiations', 0) + 1 &&
+                         incoming().get('copies', 0) >= existing().get('copies', 0) &&
+                         incoming().get('copies', 0) <= existing().get('copies', 0) + 1 &&
+                         incoming().get('linkOpens', 0) >= existing().get('linkOpens', 0) &&
+                         incoming().get('linkOpens', 0) <= existing().get('linkOpens', 0) + 1;
+      }
+
+      // Unique per-(originalPostId, userId) repost index
+      match /reposts/{userId} {
+        allow get, list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create: if isOwner(userId) && isValidId(postId) &&
+                         canAccessParentPost(postId) &&
+                         incoming().userId == userId &&
+                         incoming().originalPostId == postId &&
+                         incoming().repostId is string && isValidId(incoming().repostId) &&
+                         incoming().get('commentary', '') is string && incoming().get('commentary', '').size() <= 1000 &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(postId) && canAccessParentPost(postId);
+      }
+
+      // Share initiation and share-link open tracking
+      match /shares/{shareId} {
+        allow get, list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create: if isSignedIn() && isValidId(postId) && isValidId(shareId) &&
+                         canAccessParentPost(postId) &&
+                         incoming().shareId == shareId &&
+                         incoming().postId == postId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().actionType in ['SHARE_INITIATED', 'LINK_COPIED', 'SHARE_LINK_OPENED'] &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+        allow update, delete: if false;
+      }
+
+      // Replies strictly inherit parent post audience isolation (supports nested parentReplyId)
+      match /replies/{replyId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(replyId) && canAccessParentPost(postId);
+        allow list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create: if isSignedIn() && isValidId(postId) && isValidId(replyId) &&
+                         canAccessParentPost(postId) &&
+                         isValidReply(incoming(), postId);
+        allow update: if isSignedIn() && isValidId(postId) && isValidId(replyId) &&
+                         canAccessParentPost(postId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['likesCount']) &&
+                         incoming().likesCount is int && incoming().likesCount >= 0 &&
+                         (incoming().likesCount == existing().get('likesCount', 0) + 1 || incoming().likesCount == existing().get('likesCount', 0) - 1);
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(replyId) && existing().authorId == request.auth.uid;
+
+        match /likes/{userId} {
+          allow get, list: if isSignedIn() && isValidId(postId) && isValidId(replyId) && canAccessParentPost(postId);
+          allow create: if isOwner(userId) && isValidId(postId) && isValidId(replyId) &&
+                           canAccessParentPost(postId) &&
+                           incoming().userId == userId &&
+                           incoming().replyId == replyId &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(postId) && isValidId(replyId) && canAccessParentPost(postId);
+        }
+      }
+
+      // Legacy reaction mirror
+      match /reactions/{userId} {
+        allow get, list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create, update: if isOwner(userId) && isValidId(postId) &&
+                                 canAccessParentPost(postId) &&
+                                 incoming().userId == userId &&
+                                 incoming().postId == postId &&
+                                 incoming().reactionType in ['LIKE'] &&
+                                 incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+        allow delete: if isOwner(userId) && isValidId(postId) && canAccessParentPost(postId);
+      }
+
+      // Independent confirmations (one doc per userId prevents single-user spam)
+      match /confirmations/{userId} {
+        allow get, list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create, update: if isOwner(userId) && isValidId(postId) &&
+                                 canAccessParentPost(postId) &&
+                                 incoming().userId == userId &&
+                                 incoming().postId == postId &&
+                                 incoming().vote in ['STILL_ACTIVE', 'RESOLVED'] &&
+                                 incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+        allow delete: if false;
+      }
+
+      // Cached on-demand versioned translations (never modifies original post)
+      match /translations/{translationKey} {
+        allow get, list: if isSignedIn() && isValidId(postId) && canAccessParentPost(postId);
+        allow create, update: if isSignedIn() && isValidId(postId) && isValidId(translationKey) &&
+                                 canAccessParentPost(postId) &&
+                                 isValidTranslation(incoming(), postId);
+        allow delete: if false;
+      }
+    }
+
+    // Abuse & spam reports (write-only by reporter, readable by reporter)
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && existing().reporterId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.reporterId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(reportId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().postId is string && incoming().postId.size() <= 128 &&
+                       incoming().reason is string && incoming().reason.size() >= 3 && incoming().reason.size() <= 500 &&
+                       incoming().reviewStatus == 'PENDING' &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "yatrivoice-backend",
+  "version": "1.0.0",
+  "description": "Authenticated backend API proxy, railway telemetry orchestrator, and strict community gatekeeper for YatriVoice",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/backend.test.js",
+    "load-test": "node test/loadHarness.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

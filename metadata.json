@@ -1,0 +1,6 @@
+{
+  "name": "YatriVoice",
+  "description": "Voice-first railway passenger community with train journey and station platform isolation, Google Maps station discovery, and multilingual Gemini AI translation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
